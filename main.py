@@ -41,16 +41,32 @@ def check_text(text: str) -> None:
         raise ValueError(f"line sha256 {digest} != expected {EXPECTED_SHA256}")
 
 
+def verify(path, data):
+    """Read the written file back and confirm it is exactly `data`."""
+    try:
+        actual = Path(path).read_bytes()
+    except OSError as exc:
+        print(f"cannot read back {path}: {exc}", file=sys.stderr)
+        return False
+    if actual != data:
+        print(f"read-back mismatch: {len(actual)} bytes, expected {len(data)}",
+              file=sys.stderr)
+        return False
+    if hashlib.sha256(actual).hexdigest() != EXPECTED_SHA256:
+        print("read-back sha256 mismatch", file=sys.stderr)
+        return False
+    return True
+
+
 def write_entry(out_dir: Path) -> Path:
     check_text(LINE)
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "entry.txt"
-    target.write_bytes(LINE.encode("utf-8"))
-    data = target.read_bytes()
-    if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
-        raise ValueError("written entry.txt does not match pinned sha256")
-    if len(data) != EXPECTED_BYTES:
-        raise ValueError("written entry.txt does not match pinned byte count")
+    data = LINE.encode("utf-8")
+    target.write_bytes(data)
+    # Read the file back and confirm the exact bytes landed on disk.
+    if not verify(target, data):
+        raise ValueError("written entry.txt failed read-back verification")
     return target
 
 
